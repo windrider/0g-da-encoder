@@ -82,6 +82,7 @@ impl EncoderService {
             answer
         };
         let storage_root = encoded_blob.get_file_root().to_vec();
+        info!("Encoded root: {:?}", hex::encode(&storage_root[..]));
         let encoded_data = if require_data {
             let data = encoded_blob.get_data();
             let ptr = &data[0][0] as *const u8;
