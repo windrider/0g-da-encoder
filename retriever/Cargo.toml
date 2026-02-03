@@ -1,0 +1,36 @@
+[package]
+name = "zg-da-retriever"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# Recovery module
+zg-da-recovery = { path = "../crates/recovery" }
+zg-encoder = { workspace = true }
+
+# gRPC
+prost = "0.12.3"
+tonic = "0.11.0"
+
+# Async runtime
+tokio = { version = "1.28.1", features = ["full"] }
+
+# Serialization
+ark-ff = "0.4"
+ark-serialize = "0.4"
+
+# Logging
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+# Utils
+anyhow = { workspace = true }
+clap = { version = "4.4", features = ["derive"] }
+hex = "0.4"
+
+[build-dependencies]
+tonic-build = { version = "0.11.0", features = ["prost"] }
+
+[features]
+default = ["parallel"]
+parallel = ["zg-da-recovery/parallel"]

@@ -30,8 +30,8 @@ fn to_encoded_amt(
 fn to_blob_h256(data: &[u8]) -> Vec<[u8; 32]> {
     let raw_data: RawData = data[..].try_into().unwrap();
     let raw_blob: RawBlob = raw_data.try_into().unwrap();
-    let double_blob: Vec<_> = [raw_blob.to_vec(), raw_blob.to_vec()].concat();
-    let blob_h256: Vec<_> = double_blob
+    let triple_blob: Vec<_> = [raw_blob.to_vec(), raw_blob.to_vec(), raw_blob.to_vec()].concat();
+    let blob_h256: Vec<_> = triple_blob
         .into_iter()
         .map(scalar_to_h256)
         .collect::<Vec<_>>();
@@ -41,8 +41,8 @@ fn to_blob_h256(data: &[u8]) -> Vec<[u8; 32]> {
 fn to_encoded_merkle(data: &[u8]) -> EncodedBlobMerkle {
     let raw_data: RawData = data[..].try_into().unwrap();
     let raw_blob: RawBlob = raw_data.try_into().unwrap();
-    let double_blob: Vec<_> = [raw_blob.to_vec(), raw_blob.to_vec()].concat();
-    let blob_h256: Vec<_> = double_blob
+    let triple_blob: Vec<_> = [raw_blob.to_vec(), raw_blob.to_vec(), raw_blob.to_vec()].concat();
+    let blob_h256: Vec<_> = triple_blob
         .iter()
         .map(|x| scalar_to_h256(*x))
         .collect::<Vec<_>>();
