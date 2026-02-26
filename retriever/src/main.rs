@@ -12,7 +12,7 @@ use tonic::{transport::{Server, Channel}, Request, Response, Status};
 use tracing::{info, error, warn};
 use tracing_subscriber::EnvFilter;
 
-use zg_encoder::constants::BLOB_ROW_N;
+use zg_encoder::constants::{BLOB_ROW_N, BLOB_ROW_ENCODED};
 
 // Generated protobuf code
 pub mod retriever {
@@ -39,6 +39,10 @@ struct Args {
     /// DA Node addresses (comma-separated)
     #[arg(long, default_value = "localhost:34001,localhost:34002,localhost:34003")]
     da_node_addresses: String,
+
+    /// Number of nodes to skip for fault tolerance testing (0 = use all nodes)
+    #[arg(long, default_value = "0")]
+    skip_nodes: usize,
 }
 
 /// 将 DA Node 返回的序列化数据转换为 recovery 需要的格式
@@ -61,11 +65,12 @@ fn convert_raw_slice_to_recovery_format(raw_slice: &[u8]) -> Result<Vec<u8>> {
 /// Retriever service implementation
 pub struct RetrieverService {
     da_node_addresses: Vec<String>,
+    skip_nodes: usize,
 }
 
 impl RetrieverService {
-    pub fn new(da_node_addresses: Vec<String>) -> Self {
-        Self { da_node_addresses }
+    pub fn new(da_node_addresses: Vec<String>, skip_nodes: usize) -> Self {
+        Self { da_node_addresses, skip_nodes }
     }
 
     /// 连接到 DA Node，设置较大的消息大小限制
@@ -126,7 +131,23 @@ impl RetrieverService {
         let mut collected_slices: BTreeMap<usize, Vec<u8>> = BTreeMap::new();
         let node_count = self.da_node_addresses.len();
         
-        for addr in self.da_node_addresses.iter() {
+        // 容错测试：跳过指定数量的节点
+        // 修改：移除保护逻辑，允许跳过所有节点（用于反向测试）
+        let nodes_to_use = if self.skip_nodes > 0 {
+            let use_count = node_count.saturating_sub(self.skip_nodes);
+            if use_count == 0 {
+                warn!("All {} nodes are skipped (SKIP_NODES={}), recovery will fail", 
+                      node_count, self.skip_nodes);
+            } else {
+                info!("Fault tolerance test: skipping {} node(s), using {} of {} nodes",
+                      self.skip_nodes, use_count, node_count);
+            }
+            &self.da_node_addresses[..use_count]
+        } else {
+            &self.da_node_addresses[..]
+        };
+        
+        for addr in nodes_to_use.iter() {
             if collected_slices.len() >= BLOB_ROW_N {
                 info!("Already collected {} rows, enough for recovery", collected_slices.len());
                 break;
@@ -156,9 +177,14 @@ impl RetrieverService {
             info!("Node {} handles rows where row % {} == {}", addr, node_count, pattern);
 
             // 计算该节点负责的所有行
-            let assigned_rows: Vec<u32> = (0..BLOB_ROW_N as u32)
+            // 链上分配 BLOB_ROW_ENCODED (3072) 行，每个节点存储 1024 行
+            // RS 3x 冗余：只需任意 BLOB_ROW_N (1024) 行即可恢复
+            let assigned_rows: Vec<u32> = (0..BLOB_ROW_ENCODED as u32)
                 .filter(|&row| (row as usize) % node_count == pattern)
                 .collect();
+            
+            info!("Node {} is assigned {} rows (total encoded: {})", 
+                  addr, assigned_rows.len(), BLOB_ROW_ENCODED);
 
             // 分批请求，每批 100 行，避免消息过大
             const BATCH_SIZE: usize = 100;
@@ -284,8 +310,9 @@ async fn main() -> Result<()> {
 
     info!("Starting Retriever service on {}", addr);
     info!("DA Node addresses: {:?}", da_node_addresses);
+    info!("Skip nodes for fault tolerance test: {}", args.skip_nodes);
 
-    let retriever = RetrieverService::new(da_node_addresses);
+    let retriever = RetrieverService::new(da_node_addresses, args.skip_nodes);
 
     Server::builder()
         .add_service(RetrieverServer::new(retriever))
